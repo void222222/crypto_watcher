@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Monitor de Criptomoedas</title>
+  <meta http-equiv="refresh" content="60">
+  <style>
+    body { font-family: Arial, sans-serif; margin: 40px; background: #f0f0f0; }
+    .container { max-width: 1200px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    .table-wrapper { overflow-x: auto; margin-bottom: 20px; }
+    table { border-collapse: collapse; width: 100%; min-width: 600px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    th { background: #333; color: white; position: sticky; top: 0; }
+    .price { font-weight: bold; color: green; }
+    canvas { max-width: 100%; height: auto; }
+    .btn-group, .select-group { margin: 15px 0; }
+    button, select { padding: 8px 16px; margin-right: 5px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
+    button:hover, select:hover { background: #0056b3; }
+    select { background: #28a745; }
+    .loading { display: none; text-align: center; margin: 20px; color: #666; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="container">
+  <h1>Monitor de Criptomoedas</h1>
+  <p>Preços atualizados a cada 60 segundos.</p>
+
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr><th>Moeda</th><th>Preço (USD)</th></tr>
+      </thead>
+      <tbody>
+        <% @precos.each do |moeda, preco| %>
+          <tr>
+            <td><%= moeda.to_s.capitalize %></td>
+            <td class="price"><%= preco ? "$#{preco}" : "Erro" %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Gráfico Histórico</h2>
+  <div class="select-group">
+    <select id="coinSelect">
+      <% COINS.each do |coin| %>
+        <option value="<%= coin %>"><%= coin.capitalize %></option>
+      <% end %>
+    </select>
+  </div>
+  <div class="btn-group">
+    <button data-days="1">1D</button>
+    <button data-days="7">7D</button>
+    <button data-days="30">30D</button>
+    <button data-days="365">1A</button>
+  </div>
+  <canvas id="priceChart" width="800" height="400"></canvas>
+  <div class="loading" id="loadingIndicator">Carregando gráfico...</div>
+</div>
+
+<script>
+  let chart;
+  const loading = document.getElementById('loadingIndicator');
+
+  async function loadChart(coin, days) {
+    loading.style.display = 'block';
+    try {
+      const response = await fetch(`/historical/${coin}?days=${days}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+
+      const labels = data.timestamps.map(ts => {
+        const date = new Date(ts);
+        return `${date.getDate()}/${date.getMonth()+1}`;
+      });
+
+      if (chart) {
+        chart.data.labels = labels;
+        chart.data.datasets[0].data = data.prices;
+        chart.data.datasets[0].label = `Preço (USD) - ${coin.toUpperCase()}`;
+        chart.update();
+      } else {
+        const ctx = document.getElementById('priceChart').getContext('2d');
+        chart = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: labels,
+            datasets: [{
+              label: `Preço (USD) - ${coin.toUpperCase()}`,
+              data: data.prices,
+              borderColor: 'green',
+              backgroundColor: 'rgba(0, 128, 0, 0.1)',
+              fill: true,
+              tension: 0.1
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            scales: {
+              y: { title: { display: true, text: 'Preço (USD)' } },
+              x: { title: { display: true, text: 'Data' } }
+            }
+          }
+        });
+      }
+    } catch (error) {
+      console.error('Erro ao carregar gráfico:', error);
+      alert('Não foi possível carregar o gráfico. Tente novamente mais tarde.');
+    } finally {
+      loading.style.display = 'none';
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const coinSelect = document.getElementById('coinSelect');
+    // Carrega gráfico da primeira moeda (opcional: pode não carregar automaticamente)
+    // Para carregar automaticamente, descomente:
+    // loadChart(coinSelect.value, 30);
+
+    // Botões de período
+    document.querySelectorAll('button[data-days]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const days = parseInt(btn.dataset.days, 10);
+        const selectedCoin = coinSelect.value;
+        loadChart(selectedCoin, days);
+      });
+    });
+
+    // Quando a moeda selecionada muda, carrega gráfico com período padrão 30 dias
+    coinSelect.addEventListener('change', () => {
+      const selectedCoin = coinSelect.value;
+      loadChart(selectedCoin, 30);
+    });
+  });
+</script>
+</body>
+</html>
